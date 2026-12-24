@@ -1,7 +1,8 @@
-.DS_Store
-.build/
-DerivedData/
-xcuserdata/
-*.xcuserstate
 __pycache__/
+.build/
+.DS_Store
 *.pyc
+*.xcuserstate
+DerivedData/
+Package.resolved
+xcuserdata/
