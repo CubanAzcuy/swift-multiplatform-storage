@@ -1,0 +1,124 @@
+import XCTest
+@testable import SwiftMultiplatformStorage
+
+/// Binds the name the way the Keystore one does, and can lose its key.
+private final class TestSealer: SecretSealer, @unchecked Sendable {
+    var generation: UInt8 = 0
+    var lost = false
+    var resets = 0
+    func seal(_ value: [UInt8], name: String) throws -> [UInt8] { [generation] + value.map { $0 ^ 0x5a } }
+    func open(_ sealed: [UInt8], name: String) throws -> Unsealed {
+        if lost { return .keyLost }
+        return sealed.first == generation ? .value(sealed.dropFirst().map { $0 ^ 0x5a }) : .damaged
+    }
+    func reset() throws { resets += 1; lost = false }
+}
+
+final class SecureStorageTests: FolderTestCase {
+    private func check(_ s: SecureStorage) async throws {
+        var got = try await s.get("a")
+        XCTAssertNil(got)
+        try await s.set([1, 2, 3], for: "a")
+        try await s.set([], for: "empty")
+        try await s.set([4], for: "a")
+        got = try await s.get("a")
+        XCTAssertEqual(got, [4])
+        got = try await s.get("empty")
+        XCTAssertEqual(got, [])
+        try await s.delete("a")
+        try await s.delete("a")
+        got = try await s.get("a")
+        XCTAssertNil(got)
+        let keys = try await withThrowingTaskGroup(of: [UInt8].self) { group in
+            for _ in 0 ..< 20 { group.addTask { try await s.getOrCreateWrappedKey(alias: "db", byteCount: 32) } }
+            return try await group.reduce(into: Set<[UInt8]>()) { $0.insert($1) }
+        }
+        XCTAssertEqual(keys.count, 1, "one key, whoever asks first")
+        XCTAssertEqual(keys.first?.count, 32)
+        try await s.delete("wrapped-key.db")
+        try await s.delete("empty")
+    }
+
+    func testInMemory() async throws { try await check(InMemorySecureStorage()) }
+
+    func testFile() async throws {
+        let path = folder + "/sub/secrets"
+        try await check(FileSecureStorage(path: path, sealer: TestSealer()))
+        let s = FileSecureStorage(path: path, sealer: TestSealer())
+        try await s.set(Array("hello".utf8), for: "k")
+        let got = try await FileSecureStorage(path: path, sealer: TestSealer()).get("k")
+        XCTAssertEqual(got, Array("hello".utf8))
+        XCTAssertNil(String(decoding: try Files.read(path), as: UTF8.self).range(of: "hello"), "sealed in the file")
+        var mode = stat()
+        XCTAssertEqual(stat(path, &mode), 0)
+        XCTAssertEqual(Int(mode.st_mode) & 0o777, 0o600)
+    }
+
+    private func expectLost(_ s: SecureStorage, _ key: String) async throws {
+        do { _ = try await s.get(key); XCTFail("should have thrown") }
+        catch { XCTAssertEqual(error as? StorageError, .keyLost(key)) }
+    }
+
+    func testInvalidatedKeyRecovers() async throws {
+        let sealer = TestSealer()
+        let s = FileSecureStorage(path: folder + "/secrets", sealer: sealer)
+        try await s.set([1], for: "a")
+        try await s.set([2], for: "b")
+        sealer.lost = true
+        try await expectLost(s, "a")
+        XCTAssertEqual(sealer.resets, 1)
+        let b = try await s.get("b")
+        XCTAssertNil(b, "sealed with the lost key too")
+        try await s.set([3], for: "a")
+        let a = try await s.get("a")
+        XCTAssertEqual(a, [3])
+    }
+
+    func testDamagedValueLosesOnlyItself() async throws {
+        let sealer = TestSealer()
+        let s = FileSecureStorage(path: folder + "/secrets", sealer: sealer)
+        try await s.set([1], for: "old")
+        sealer.generation = 1
+        try await s.set([2], for: "new")
+        try await expectLost(s, "old")
+        let old = try await s.get("old"), new = try await s.get("new")
+        XCTAssertNil(old)
+        XCTAssertEqual(new, [2])
+    }
+
+    #if canImport(Darwin)
+    func testKeychain() async throws {
+        let s = try PlatformStorage.secrets(app: "dev.swiftmultiplatform.test." + String(UInt64.random(in: .min ... .max), radix: 16))
+        try await check(s)
+    }
+    #endif
+
+    #if os(Linux)
+    func testXdgFolders() {
+        let d = AppDirectories.xdg(app: "x") { ["HOME": "/h", "XDG_CACHE_HOME": "/c", "XDG_DATA_HOME": "relative"][$0] }
+        XCTAssertEqual(d.data, "/h/.local/share/x")
+        XCTAssertEqual(d.cache, "/c/x")
+        XCTAssertEqual(d.temp, "/c/x/tmp")
+        XCTAssertEqual(d.database, "/h/.local/share/x/databases")
+    }
+    #endif
+}
+
+final class FilesTests: FolderTestCase {
+    func testFiles() throws {
+        let d = AppDirectories(root: folder)
+        try d.create()
+        try d.create()
+        let p = d.data + "/a"
+        try Files.write([1, 2, 3], to: p)
+        try Files.write([4, 5], to: p)
+        XCTAssertEqual(try Files.read(p), [4, 5])
+        XCTAssertEqual(try Files.size(p), 2)
+        XCTAssertEqual(try Files.list(d.data), ["a", "databases"])
+        try Files.delete(p)
+        try Files.delete(p)
+        XCTAssertFalse(Files.exists(p))
+        XCTAssertThrowsError(try Files.read(p))
+        XCTAssertThrowsError(try Files.write([], to: folder + "/no/such/file"))
+    }
+}

@@ -1,12 +1,12 @@
-MetalCompose
-Copyright 2026 The MetalCompose Authors
+SwiftMultiplatform
+Copyright 2026 The SwiftMultiplatform Authors
 
 This product includes software developed as part of The Android Open Source
 Project (AOSP).
 
 Portions of this software — the Jetpack Compose API designs, algorithms and
-Kotlin sources that were translated into Swift in the `MetalComposeRuntime`
-module and the `MetalCompose` modules (`ui/`, `foundation/`, `animation/`) —
+Kotlin sources that were translated into Swift in the `SwiftMultiplatformRuntime`
+module and the `SwiftMultiplatform` modules (`ui/`, `foundation/`, `animation/`) —
 are derived from the Android Open Source Project's Jetpack Compose
 (https://android.googlesource.com/platform/frameworks/support), licensed under
 the Apache License, Version 2.0 (the "License"); you may not use those portions
@@ -23,13 +23,13 @@ specific language governing permissions and limitations under the License.
 
 Haze (https://github.com/chrisbanes/haze), Copyright 2023 Christopher Banes and
 the Haze project contributors, Apache License 2.0: the files under
-`Sources/MetalCompose/haze/`, `Platforms/Android/host/.../haze/` and the noise
+`Sources/SwiftMultiplatform/haze/`, `Platforms/Android/host/.../haze/` and the noise
 picture `haze_noise.webp` are translated or copied from version 2.3.0.
 
 The Cupertino (iOS look-and-feel) layer, the Metal renderer and the test
 tooling are original works and are not derived from AOSP.
 
-Linux only: `Sources/ComposeSkia/node/` is taken from Skiko (https://github.com/JetBrains/skiko), Copyright JetBrains
+Linux only: `Sources/SwiftMultiplatformSkia/node/` is taken from Skiko (https://github.com/JetBrains/skiko), Copyright JetBrains
 s.r.o. and respective authors and developers, Apache License 2.0; parts of it are adopted from AOSP's HWUI.
 
 Linux only: the player links statically with Skia (https://skia.org), which is downloaded and not part of this

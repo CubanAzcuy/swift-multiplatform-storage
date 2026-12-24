@@ -1,0 +1,5 @@
+module CSwiftMultiplatformCrypto {
+    header "shim.h"
+    link "crypto"
+    export *
+}
