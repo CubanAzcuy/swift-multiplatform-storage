@@ -18,7 +18,7 @@ public enum Files {
 
     public static func read(_ path: String) throws -> [UInt8] {
         let file = try FileDescriptor(reading: path)
-        return try file.read(at: 0, count: size(path))
+        return try file.read(at: 0, count: file.size())     // of the file that is open: the path may name a newer one by now
     }
 
     /// Readers see the old bytes or the new ones, never half: temp file, fsync, rename. Only this user can read the file.
@@ -68,6 +68,12 @@ final class FileDescriptor {
     }
     convenience init(reading path: String) throws { try self.init(open(path, O_RDONLY), "open \(path)") }
     deinit { close(fd) }
+
+    func size() throws -> Int {
+        var s = stat()
+        guard fstat(fd, &s) == 0 else { throw StorageError.io("fstat", errno) }
+        return Int(s.st_size)
+    }
 
     /// Fewer bytes than asked only at the end of the file.
     func read(at offset: Int, count: Int) throws -> [UInt8] {
