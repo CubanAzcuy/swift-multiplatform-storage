@@ -111,6 +111,14 @@ final class EncryptedFileStoreTests: FolderTestCase {
         }
     }
 
+    /// A file kept as bytes: what one platform wrote, every platform opens.
+    func testAFileWrittenBeforeStillOpens() throws {
+        let kept: [UInt8] = [77, 67, 69, 70, 0, 1, 1, 0, 1, 0, 0, 71, 134, 82, 63, 22, 223, 248, 110, 51, 136, 225, 154, 253, 231, 154, 141,
+                             255, 28, 232, 191, 86, 52, 243, 115, 184, 135, 1, 48, 155, 117, 104, 157, 45, 217, 193, 93, 152]
+        try Files.write(kept, to: path)
+        XCTAssertEqual(try store.read(path), Array("hello".utf8))
+    }
+
     func testWrongKey() throws {
         try store.write(bytes(100), to: path)
         XCTAssertThrowsError(try EncryptedFileStore(key: [UInt8](repeating: 8, count: 32)).reader(path))
@@ -136,5 +144,14 @@ final class EncryptedFileStoreTests: FolderTestCase {
         let r = try store.reader(path)
         XCTAssertEqual(r.size, 64 << 20)
         XCTAssertEqual(try r.read(at: (37 << 20) + 5, count: 100), Array(part[5 ..< 105]))
+    }
+
+    func testEveryWriteHasItsOwnKeyAndAnUnfinishedRewriteKeepsTheOldFile() throws {
+        try store.write(bytes(100), to: path)
+        let first = try Files.read(path)
+        try store.write(bytes(100), to: path)
+        XCTAssertNotEqual(try Files.read(path), first, "the same content again: another salt")
+        do { try store.writer(to: path).write(bytes(2 * chunk, seed: 9)) }
+        XCTAssertEqual(try store.read(path), bytes(100))
     }
 }

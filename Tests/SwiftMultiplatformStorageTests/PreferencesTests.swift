@@ -1,4 +1,4 @@
-import SwiftMultiplatformRuntime
+@testable import SwiftMultiplatformRuntime
 import XCTest
 @testable import SwiftMultiplatformStorage
 
@@ -51,6 +51,17 @@ final class PreferencesTests: FolderTestCase {
         XCTAssertEqual(read.count, 1)
     }
 
+    @MainActor func testAnEditIsAnnouncedToWhoRead() async throws {     // notifications are delivered on the main thread
+        let s = try PreferencesStore(path: path)
+        var read: [AnyObject] = [], changed: Set<ObjectIdentifier> = []
+        _ = Snapshot.observe(readObserver: { read.append($0 as AnyObject) }) { s.data }
+        let watch = Snapshot.registerApplyObserver { (set: Set<ObjectIdentifier>) in changed.formUnion(set) }
+        defer { watch.dispose() }
+        try await s.edit { $0[launches] = 1 }
+        Snapshot.sendApplyNotifications()
+        XCTAssertTrue(read.contains { changed.contains(ObjectIdentifier($0)) })
+    }
+
     func testOneStorePerFile() throws {
         XCTAssertTrue(try PreferencesStore.open(path) === PreferencesStore.open(path))
     }
@@ -60,5 +71,20 @@ final class PreferencesTests: FolderTestCase {
         try Files.write(Array("junk".utf8), to: path)
         XCTAssertThrowsError(try PreferencesStore(path: path))
         XCTAssertEqual(try Files.read(path), Array("junk".utf8))
+    }
+
+    func testAFailedWriteAndACutOffFile() async throws {
+        let s = try PreferencesStore(path: path)
+        try await s.edit { $0[launches] = 1 }
+        let good = try Files.read(path)
+        for bad in [Array(good.dropLast()), good + [0]] {
+            try Files.write(bad, to: folder + "/cut")
+            XCTAssertThrowsError(try PreferencesStore(path: folder + "/cut"), "\(bad.count) bytes of \(good.count)")
+        }
+        // A folder where the file was: the write fails, and memory keeps the old value.
+        try FileManager.default.removeItem(atPath: path)
+        try FileManager.default.createDirectory(atPath: path + "/in-the-way", withIntermediateDirectories: true)
+        do { try await s.edit { $0[launches] = 2 }; XCTFail("written over a folder") } catch {}
+        XCTAssertEqual(s.data[launches], 1)
     }
 }

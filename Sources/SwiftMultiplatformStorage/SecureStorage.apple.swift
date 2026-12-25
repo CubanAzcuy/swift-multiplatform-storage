@@ -3,7 +3,8 @@ import Foundation
 import Security
 
 public enum PlatformStorage {
-    /// The Keychain, on this device only, readable after the first unlock.
+    /// The Keychain, on this device only, readable after the first unlock. (An AppKit app's items go to the Mac's file
+    /// keychain, which has no such classes.)
     public static func secrets(app: String) throws -> SecureStorage { KeychainSecureStorage(service: app) }
 }
 

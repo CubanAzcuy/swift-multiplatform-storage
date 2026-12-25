@@ -6,12 +6,14 @@ private final class TestSealer: SecretSealer, @unchecked Sendable {
     var generation: UInt8 = 0
     var lost = false
     var resets = 0
-    func seal(_ value: [UInt8], name: String) throws -> [UInt8] { [generation] + value.map { $0 ^ 0x5a } }
+    func seal(_ value: [UInt8], name: String) throws -> [UInt8] { head(name) + value.map { $0 ^ 0x5a } }
     func open(_ sealed: [UInt8], name: String) throws -> Unsealed {
         if lost { return .keyLost }
-        return sealed.first == generation ? .value(sealed.dropFirst().map { $0 ^ 0x5a }) : .damaged
+        let head = head(name)
+        return sealed.starts(with: head) ? .value(sealed.dropFirst(head.count).map { $0 ^ 0x5a }) : .damaged
     }
     func reset() throws { resets += 1; lost = false }
+    private func head(_ name: String) -> [UInt8] { [generation, UInt8(truncatingIfNeeded: name.utf8.count)] + Array(name.utf8) }
 }
 
 final class SecureStorageTests: FolderTestCase {
@@ -84,6 +86,19 @@ final class SecureStorageTests: FolderTestCase {
         let old = try await s.get("old"), new = try await s.get("new")
         XCTAssertNil(old)
         XCTAssertEqual(new, [2])
+    }
+
+    func testAKeyOfAnotherLengthAndACutOffSecretsFile() async throws {
+        let path = folder + "/secrets", s = FileSecureStorage(path: path, sealer: TestSealer())
+        let key = try await s.getOrCreateWrappedKey(alias: "db", byteCount: 32)
+        let again = try await FileSecureStorage(path: path, sealer: TestSealer()).getOrCreateWrappedKey(alias: "db", byteCount: 32)
+        XCTAssertEqual(again, key, "kept")
+        do { _ = try await s.getOrCreateWrappedKey(alias: "db", byteCount: 16); XCTFail() }
+        catch { guard case .corrupt = error as? StorageError else { return XCTFail("\(error)") } }
+        let cut = Array(try Files.read(path).dropLast())
+        try Files.write(cut, to: path)
+        do { try await s.set([1], for: "a"); XCTFail("set over a cut off file") } catch {}
+        XCTAssertEqual(try Files.read(path), cut, "not overwritten")
     }
 
     #if canImport(Darwin)

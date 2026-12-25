@@ -33,7 +33,7 @@ public struct EncryptedFileStore: Sendable {
     }
 
     public func reader(_ path: String) throws -> EncryptedFileReader {
-        let size = try Files.size(path), file = try FileDescriptor(reading: path)
+        let file = try FileDescriptor(reading: path), size = try file.size()      // of the file that is open: a writer may rename over the path
         let header = try file.read(at: 0, count: headerSize)
         var r = ByteReader(header)
         guard header.count == headerSize, try r.take(4).elementsEqual("MCEF".utf8), try r.number(UInt16.self) == 1,
