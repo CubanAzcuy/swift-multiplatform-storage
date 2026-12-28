@@ -41,6 +41,46 @@ final class SecureStorageTests: FolderTestCase {
         try await s.delete("empty")
     }
 
+    #if canImport(Darwin)
+    /// A keychain the app's signature doesn't allow.
+    private struct Forbidden: SerialSecureStorage {
+        func read(_ key: String) throws -> [UInt8]? { throw KeychainNotAllowed() }
+        func write(_ value: [UInt8]?, for key: String) throws { throw KeychainNotAllowed() }
+    }
+    /// Loses what it is given.
+    private struct Forgetful: SerialSecureStorage {
+        func read(_ key: String) throws -> [UInt8]? { nil }
+        func write(_ value: [UInt8]?, for key: String) throws {}
+    }
+
+    func testValuesMoveToTheNewKeychain() async throws {
+        let old = InMemorySecureStorage(), new = InMemorySecureStorage(), s = MovingSecureStorage(new: new, old: old)
+        try await check(s)
+        try await old.set([7], for: "login")
+        try await old.set([8], for: "other")
+        var got = try await s.get("login")
+        XCTAssertEqual(got, [7])
+        XCTAssertEqual(try new.read("login"), [7])
+        XCTAssertNil(try old.read("login"))
+        try await s.delete("other")
+        got = try await s.get("other")
+        XCTAssertNil(got, "a deleted value doesn't come back from the old place")
+        try await old.set([1], for: "both")
+        try await s.set([2], for: "both")
+        got = try await s.get("both")
+        XCTAssertEqual(got, [2])
+    }
+
+    func testTheOldKeychainStaysWhereTheNewOneCannotBeUsed() async throws {
+        let old = InMemorySecureStorage()
+        try await check(MovingSecureStorage(new: Forbidden(), old: old))
+        try await old.set([7], for: "login")
+        let got = try await MovingSecureStorage(new: Forgetful(), old: old).get("login")
+        XCTAssertEqual(got, [7])
+        XCTAssertEqual(try old.read("login"), [7], "nothing leaves the old place before the new one has it")
+    }
+    #endif
+
     func testInMemory() async throws { try await check(InMemorySecureStorage()) }
 
     func testFile() async throws {
