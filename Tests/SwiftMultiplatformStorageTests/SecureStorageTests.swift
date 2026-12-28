@@ -1,3 +1,6 @@
+#if os(Android)
+import Android
+#endif
 import XCTest
 @testable import SwiftMultiplatformStorage
 
