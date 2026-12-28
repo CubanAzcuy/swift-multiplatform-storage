@@ -81,6 +81,24 @@ final class SecureStorageTests: FolderTestCase {
     }
     #endif
 
+    #if os(Linux)
+    /// The app's own store as `PlatformStorage` gives it: a file of the user's alone, which a second look reads back.
+    func testTheAppsOwnSecrets() async throws {
+        setenv("XDG_DATA_HOME", folder, 1)
+        defer { unsetenv("XDG_DATA_HOME") }
+        let app = "dev.swiftmultiplatform.test"
+        let s = try PlatformStorage.secrets(app: app)
+        try await check(s)
+        try await s.set(Array("hello".utf8), for: "k")
+        let again = try await PlatformStorage.secrets(app: app).get("k")
+        XCTAssertEqual(again, Array("hello".utf8))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: folder + "/" + app), "in the folder XDG names")
+        let other = try await PlatformStorage.secrets(app: app + "-other").get("k")
+        XCTAssertNil(other, "another app has its own")
+        try await s.delete("k")
+    }
+    #endif
+
     func testInMemory() async throws { try await check(InMemorySecureStorage()) }
 
     func testFile() async throws {
