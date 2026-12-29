@@ -29,6 +29,12 @@ try await secrets.set(token, for: "token")
 
 `InMemorySecureStorage` takes the place of the real one in tests.
 
+## In a web page
+
+`SwiftMultiplatformKeyValue` is a second, small product: texts by name, kept in the browser's `localStorage`, with word of what other tabs change.
+It builds everywhere, with `InMemoryKeyValueStore` for tests; `BrowserKeyValueStore` is there on WebAssembly. Build a web app with
+`COMPOSE_PLATFORM=web`, which is what brings JavaScriptKit in. Storage that is full or switched off makes `set` say false.
+
 ## Add it to an app
 
 ```swift
