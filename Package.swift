@@ -20,10 +20,13 @@ let package = Package(
         .library(name: "SwiftMultiplatformStorage", targets: ["SwiftMultiplatformStorage"]),
         // A few texts by name, also in a web page (`localStorage`). The rest of this package needs files and does not build for one.
         .library(name: "SwiftMultiplatformKeyValue", targets: ["SwiftMultiplatformKeyValue"]),
+        // Its `RecordStore` over the browser's IndexedDB, for what can grow. Only a web app asks for it.
+        .library(name: "SwiftMultiplatformKeyValueIndexedDB", targets: ["SwiftMultiplatformKeyValueIndexedDB"]),
     ],
     dependencies: [library("swift-multiplatform")] + (isWeb ? [.package(url: "https://github.com/swiftwasm/JavaScriptKit.git", .upToNextMinor(from: "0.65.0"))] : []),
     targets: [
         .target(name: "SwiftMultiplatformKeyValue", dependencies: javaScript),
+        .target(name: "SwiftMultiplatformKeyValueIndexedDB", dependencies: ["SwiftMultiplatformKeyValue"] + javaScript),
         // Folders, settings, secrets and encrypted files. Android uses the Keystore and Cipher (Kotlin, in Android/), Apple the Keychain and CryptoKit, Linux OpenSSL.
         .target(name: "SwiftMultiplatformStorage", dependencies: [core("SwiftMultiplatformRuntime"), foundation, .target(name: "CSwiftMultiplatformCrypto", condition: .when(platforms: [.linux]))]),
         .systemLibrary(name: "CSwiftMultiplatformCrypto", providers: [.apt(["libssl-dev"])]),
